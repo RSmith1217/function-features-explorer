@@ -148,8 +148,46 @@
     if (currentMode === "sign") return (a.y+b.y)/2 >= 0 ? colors.positive : colors.negative;
     return currentMode === "domain" ? colors.valid : colors.base;
   }
+  function featureBands() {
+    if (currentMode !== "motion" && currentMode !== "sign") return [];
+    const bands=[]; let active=null;
+    for(let i=1;i<samples.length;i++){
+      const a=samples[i-1],b=samples[i];
+      let kind=null;
+      if(a.valid&&b.valid&&Math.abs(yPixel(b.y)-yPixel(a.y))<canvas.height*.65){
+        if(currentMode==="sign") kind=(a.y+b.y)/2>=0?"positive":"negative";
+        else if(Math.abs(b.y-a.y)>1e-10) kind=b.y>a.y?"increase":"decrease";
+      }
+      if(!kind){if(active){bands.push(active);active=null;}continue;}
+      if(!active) active={start:a.x,end:b.x,kind};
+      else if(active.kind===kind) active.end=b.x;
+      else {bands.push(active);active={start:a.x,end:b.x,kind};}
+    }
+    if(active) bands.push(active);
+    return bands.filter(b=>b.end-b.start>(view.xMax-view.xMin)/500);
+  }
+  function drawFeatureBands() {
+    const bands=featureBands();
+    if(!bands.length)return;
+    const fills={increase:"rgba(25,135,84,.105)",decrease:"rgba(224,122,36,.105)",positive:"rgba(36,116,198,.105)",negative:"rgba(138,75,184,.105)"};
+    const strokes={increase:colors.increase,decrease:colors.decrease,positive:colors.positive,negative:colors.negative};
+    for(const band of bands){
+      const left=Math.max(0,xPixel(band.start)),right=Math.min(canvas.width,xPixel(band.end));
+      ctx.fillStyle=fills[band.kind];ctx.fillRect(left,0,Math.max(0,right-left),canvas.height);
+    }
+    const boundaries=[];
+    bands.forEach((band,i)=>{
+      if(band.start>view.xMin+(view.xMax-view.xMin)/1000) boundaries.push({x:band.start,color:strokes[band.kind]});
+      if(i===bands.length-1||Math.abs(bands[i+1].start-band.end)>(view.xMax-view.xMin)/500) boundaries.push({x:band.end,color:strokes[band.kind]});
+    });
+    ctx.save();ctx.setLineDash([7,6]);ctx.lineWidth=Math.max(1.5,canvas.width/650);
+    boundaries.filter((boundary,i,list)=>i===0||Math.abs(boundary.x-list[i-1].x)>(view.xMax-view.xMin)/500).forEach(boundary=>{
+      const px=xPixel(boundary.x);if(px<1||px>canvas.width-1)return;ctx.strokeStyle=boundary.color;ctx.beginPath();ctx.moveTo(px,0);ctx.lineTo(px,canvas.height);ctx.stroke();
+    });
+    ctx.restore();
+  }
   function drawGraph() {
-    drawGrid(); ctx.lineWidth=Math.max(2.5,canvas.width/300);ctx.lineCap="round";ctx.lineJoin="round";
+    drawGrid();drawFeatureBands();ctx.lineWidth=Math.max(2.5,canvas.width/300);ctx.lineCap="round";ctx.lineJoin="round";
     for(let i=1;i<samples.length;i++){const a=samples[i-1],b=samples[i];if(!a.valid||!b.valid)continue;const pyA=yPixel(a.y),pyB=yPixel(b.y);if(Math.abs(pyB-pyA)>canvas.height*.65)continue;ctx.strokeStyle=segmentColor(a,b);ctx.beginPath();ctx.moveTo(xPixel(a.x),pyA);ctx.lineTo(xPixel(b.x),pyB);ctx.stroke();}
     if(currentMode==="extrema"){extrema.forEach(p=>{const px=xPixel(p.x),py=yPixel(p.y);if(py<0||py>canvas.height)return;ctx.fillStyle=colors.extreme;ctx.beginPath();ctx.arc(px,py,6,0,Math.PI*2);ctx.fill();ctx.strokeStyle="#fff";ctx.lineWidth=2;ctx.stroke();});}
     [restriction.min,restriction.max].forEach((x,index)=>{if(!Number.isFinite(x)||x<view.xMin||x>view.xMax)return;const y=evaluator(x);if(!Number.isFinite(y))return;ctx.fillStyle=(index===0?restriction.minClosed:restriction.maxClosed)?colors.base:"#fff";ctx.strokeStyle=colors.base;ctx.lineWidth=3;ctx.beginPath();ctx.arc(xPixel(x),yPixel(y),6,0,Math.PI*2);ctx.fill();ctx.stroke();});
