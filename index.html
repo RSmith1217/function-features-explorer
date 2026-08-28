@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Function Features Explorer</title>
+    <meta name="description" content="Graph a function and explore its domain, range, increasing and decreasing intervals, signs, and extreme values." />
+    <meta property="og:title" content="Function Features Explorer" />
+    <meta property="og:description" content="Enter a function, then investigate what its graph reveals." />
+    <meta property="og:type" content="website" />
+    <meta name="theme-color" content="#5a1c2a" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="app.css" />
+    <script src="app.js" defer></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#explorer">Skip to the explorer</a>
+    <div class="page-bg" aria-hidden="true"></div>
+    <header class="standalone-header">
+      <div>
+        <p class="eyebrow">Interactive Math Tool</p>
+        <h1>Function Features Explorer</h1>
+        <p class="intro">Enter a function, then investigate what its graph reveals.</p>
+      </div>
+      <a class="class-site-link" href="https://dydxmath.com/math-tools.html">Mr. Smith's Math Tools</a>
+    </header>
+
+    <main id="explorer" class="explorer-content">
+      <section class="explorer-shell" aria-label="Function graphing workspace">
+        <div class="expression-panel">
+          <form id="function-form" class="expression-form">
+            <label for="function-input">Function</label>
+            <div class="expression-row">
+              <span class="function-prefix" aria-hidden="true">f(x) =</span>
+              <input id="function-input" type="text" value="x^3 - 3x" autocomplete="off" spellcheck="false" aria-describedby="input-help input-message" />
+              <button class="graph-button" type="submit">Graph</button>
+            </div>
+            <p id="input-help" class="input-help">Try <button type="button" class="example-chip" data-expression="x^2 - 4">x² − 4</button> <button type="button" class="example-chip" data-expression="1/(x-2)">1/(x−2)</button> <button type="button" class="example-chip" data-expression="sqrt(x+3)">√(x+3)</button> or add a restriction: <button type="button" class="example-chip" data-expression="x^2 {-2 <= x <= 3}">x² {−2 ≤ x ≤ 3}</button></p>
+            <p id="input-message" class="input-message" role="status" aria-live="polite"></p>
+          </form>
+
+          <div class="feature-picker" role="group" aria-label="Choose a function feature">
+            <button class="feature-button active" type="button" data-mode="domain" aria-pressed="true"><span class="feature-icon">D/R</span><span>Domain &amp; Range</span></button>
+            <button class="feature-button" type="button" data-mode="motion" aria-pressed="false"><span class="feature-icon">↗↘</span><span>Increasing &amp; Decreasing</span></button>
+            <button class="feature-button" type="button" data-mode="sign" aria-pressed="false"><span class="feature-icon">+/−</span><span>Positive &amp; Negative</span></button>
+            <button class="feature-button" type="button" data-mode="extrema" aria-pressed="false"><span class="feature-icon">●</span><span>Extreme Values</span></button>
+          </div>
+        </div>
+
+        <div class="graph-column">
+          <div class="graph-toolbar" aria-label="Graph controls">
+            <div><button id="zoom-in" type="button" aria-label="Zoom in">+</button><button id="zoom-out" type="button" aria-label="Zoom out">−</button><button id="reset-view" type="button">Reset view</button></div>
+            <p id="view-label">x: −10 to 10 · y: −10 to 10</p>
+          </div>
+          <div class="canvas-wrap"><canvas id="function-canvas" tabindex="0" aria-label="Interactive coordinate plane. Drag to pan and use the mouse wheel to zoom."></canvas><div class="graph-hint">Drag to pan · Scroll to zoom</div></div>
+          <div id="legend" class="graph-legend" aria-label="Graph color key"></div>
+        </div>
+
+        <aside class="analysis-panel" aria-live="polite">
+          <div class="analysis-heading"><div><p class="analysis-kicker">Current analysis</p><h2 id="analysis-title">Domain &amp; Range</h2></div><button id="reveal-button" class="reveal-button" type="button" aria-expanded="true">Hide results</button></div>
+          <div id="analysis-results"></div>
+          <p class="approximation-note"><strong>About the results:</strong> The explorer samples the visible graph numerically. Values marked ≈ are estimates; zoom near a feature to refine them.</p>
+        </aside>
+      </section>
+    </main>
+    <footer>Built for exploration, conjecture, and classroom conversation.</footer>
+  </body>
+</html>
