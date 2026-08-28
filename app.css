@@ -63,8 +63,8 @@ body { min-width:320px; -webkit-font-smoothing:antialiased; background:var(--bg)
 .page-bg { background:radial-gradient(circle at 7% 3%,rgba(240,109,79,.14),transparent 25rem),radial-gradient(circle at 94% 24%,rgba(45,100,216,.11),transparent 30rem),linear-gradient(rgba(21,36,59,.028) 1px,transparent 1px),linear-gradient(90deg,rgba(21,36,59,.028) 1px,transparent 1px),var(--bg); background-size:auto,auto,32px 32px,32px 32px,auto; }
 .standalone-header { position:relative; align-items:center; min-height:370px; padding:4.4rem 0 3.2rem; border-bottom:1px solid rgba(21,36,59,.14); }
 .hero-copy { position:relative; z-index:1; }
-.standalone-header h1 { max-width:830px; margin:.55rem 0 1.2rem; font-size:clamp(3.2rem,7.2vw,6.8rem); font-weight:800; letter-spacing:-.075em; line-height:.89; }
-.standalone-header h1 em { position:relative; color:#2d64d8; font-style:normal; }
+.standalone-header h1 { max-width:830px; margin:.55rem 0 1.65rem; font-size:clamp(3.2rem,7.2vw,6.8rem); font-weight:800; letter-spacing:-.06em; line-height:.89; }
+.standalone-header h1 em { position:relative; display:inline-block; margin-right:.1em; color:#2d64d8; font-style:normal; }
 .standalone-header h1 em::after { position:absolute; right:.02em; bottom:-.04em; left:.03em; height:.075em; border-radius:999px; background:var(--accent); content:""; transform:rotate(-1deg); }
 .eyebrow { display:flex; align-items:center; gap:.55rem; color:var(--accent); letter-spacing:.15em; }
 .eyebrow span { width:8px; height:8px; border-radius:50%; background:var(--accent); box-shadow:0 0 0 6px rgba(240,109,79,.13); }
