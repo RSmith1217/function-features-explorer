@@ -19,7 +19,7 @@
   let currentMode = "domain";
   let evaluator = null;
   let restriction = { min: -Infinity, max: Infinity, minClosed: false, maxClosed: false };
-  let samples = [], extrema = [], dragging = false, dragStart = null;
+  let samples = [], extrema = [], analysisData = null, dragging = false, dragStart = null;
 
   function tokenize(source) {
     const raw = source.toLowerCase().replaceAll("π", "pi").replaceAll("√", "sqrt").replace(/[−–]/g, "-");
@@ -116,22 +116,51 @@
   const pixelY = py => view.yMax - py / canvas.height * (view.yMax - view.yMin);
 
   function niceStep(span) { const rough = span / 10, power = 10 ** Math.floor(Math.log10(rough)), ratio = rough / power; return (ratio >= 5 ? 5 : ratio >= 2 ? 2 : 1) * power; }
-  function format(n) { if (!Number.isFinite(n)) return n < 0 ? "−∞" : "∞"; const value = Math.abs(n) < 1e-7 ? 0 : Math.round(n * 100) / 100; return String(value).replace("-", "−"); }
+  function cleanNumber(n) { if (!Number.isFinite(n)) return n; if (Math.abs(n) < 1e-8) return 0; const integer=Math.round(n); return Math.abs(n-integer)<1e-7*Math.max(1,Math.abs(n))?integer:n; }
+  function format(n) { if (!Number.isFinite(n)) return n < 0 ? "−∞" : "∞"; const value = Math.round(cleanNumber(n) * 10000) / 10000; return String(value).replace("-", "−"); }
   function interval(a, b, leftClosed = false, rightClosed = false) { return `${leftClosed ? "[" : "("}${format(a)}, ${format(b)}${rightClosed ? "]" : ")"}`; }
+
+  function dedupe(values, tolerance) { return values.sort((a,b)=>a-b).filter((value,index,list)=>index===0||Math.abs(value-list[index-1])>tolerance).map(cleanNumber); }
+  function bisect(fn, left, right) {
+    let a=left,b=right,fa=fn(a),fb=fn(b); if(!Number.isFinite(fa)||!Number.isFinite(fb))return NaN;
+    if(fa===0)return a;if(fb===0)return b;if(fa*fb>0)return NaN;
+    for(let i=0;i<60;i++){const mid=(a+b)/2,fm=fn(mid);if(!Number.isFinite(fm))return NaN;if(Math.abs(fm)<1e-12)return mid;if(fa*fm<=0){b=mid;fb=fm;}else{a=mid;fa=fm;}}
+    return (a+b)/2;
+  }
+  function minimizeAbs(fn,left,right){
+    const ratio=(Math.sqrt(5)-1)/2;let a=left,b=right,c=b-ratio*(b-a),d=a+ratio*(b-a),fc=Math.abs(fn(c)),fd=Math.abs(fn(d));
+    for(let i=0;i<55;i++){if(fc<fd){b=d;d=c;fd=fc;c=b-ratio*(b-a);fc=Math.abs(fn(c));}else{a=c;c=d;fc=fd;d=a+ratio*(b-a);fd=Math.abs(fn(d));}}
+    return (a+b)/2;
+  }
+  function numericDerivative(x){const span=view.xMax-view.xMin,h=Math.max(span*1e-6,1e-7*Math.max(1,Math.abs(x))),left=valueAt(x-h),right=valueAt(x+h);return Number.isFinite(left)&&Number.isFinite(right)?(right-left)/(2*h):NaN;}
+  function analysisSegments(){return groupsBy(()=>true);}
+  function classifyIntervals(segments,boundaries,classifier){
+    const out=[];
+    for(const segment of segments){const cuts=dedupe([segment[0],...boundaries.filter(x=>x>segment[0]&&x<segment[1]),segment[1]],1e-8);for(let i=1;i<cuts.length;i++){const start=cuts[i-1],end=cuts[i];if(end-start<(view.xMax-view.xMin)*1e-9)continue;const kind=classifier(start,end);if(kind)out.push({start:cleanNumber(start),end:cleanNumber(end),kind});}}
+    return out;
+  }
+  function computeAnalysis(){
+    const span=view.xMax-view.xMin,step=span/Math.max(1,samples.length-1),segments=analysisSegments(),valid=samples.filter(p=>p.valid),scale=Math.max(1,...valid.map(p=>Math.min(Math.abs(p.y),1e6))),zeroTolerance=scale*1e-10;
+    const roots=[];
+    if(allowed(0)&&Number.isFinite(valueAt(0))&&Math.abs(valueAt(0))<=zeroTolerance)roots.push(0);
+    for(let i=1;i<samples.length;i++){const a=samples[i-1],b=samples[i];if(!a.valid||!b.valid)continue;if(a.y===0)roots.push(a.x);if(a.y*b.y<0){const root=bisect(valueAt,a.x,b.x);if(Number.isFinite(root))roots.push(root);}}
+    for(let i=1;i<samples.length-1;i++){const a=samples[i-1],b=samples[i],c=samples[i+1];if(!a.valid||!b.valid||!c.valid)continue;if(Math.abs(b.y)<=Math.abs(a.y)&&Math.abs(b.y)<=Math.abs(c.y)){const candidate=minimizeAbs(valueAt,a.x,c.x),y=valueAt(candidate);if(Number.isFinite(y)&&Math.abs(y)<=zeroTolerance)roots.push(candidate);}}
+    const refinedRoots=dedupe(roots,Math.max(step*.2,span*1e-9));
+    const derivativeSamples=samples.map(p=>({x:p.x,d:p.valid?numericDerivative(p.x):NaN})),critical=[];
+    for(let i=1;i<derivativeSamples.length;i++){const a=derivativeSamples[i-1],b=derivativeSamples[i];if(!Number.isFinite(a.d)||!Number.isFinite(b.d))continue;if(a.d*b.d<0){const point=bisect(numericDerivative,a.x,b.x);if(Number.isFinite(point))critical.push(point);}}
+    for(let i=1;i<derivativeSamples.length-1;i++){const a=derivativeSamples[i-1],b=derivativeSamples[i],c=derivativeSamples[i+1];if(!Number.isFinite(a.d)||!Number.isFinite(b.d)||!Number.isFinite(c.d))continue;if(Math.abs(b.d)<=Math.abs(a.d)&&Math.abs(b.d)<=Math.abs(c.d)){const point=minimizeAbs(numericDerivative,a.x,c.x),d=numericDerivative(point);if(Number.isFinite(d)&&Math.abs(d)<1e-7*Math.max(1,scale/span))critical.push(point);}}
+    const criticalPoints=dedupe(critical,Math.max(step*.35,span*1e-8)).filter(x=>x>view.xMin+step&&x<view.xMax-step);
+    const signIntervals=classifyIntervals(segments,refinedRoots,(a,b)=>{const y=valueAt((a+b)/2);return !Number.isFinite(y)?null:y>zeroTolerance?"positive":y<-zeroTolerance?"negative":null;});
+    const motionIntervals=classifyIntervals(segments,criticalPoints,(a,b)=>{const width=b-a,y1=valueAt(a+width*.25),y2=valueAt(a+width*.75);return !Number.isFinite(y1)||!Number.isFinite(y2)?null:y2>y1?"increase":y2<y1?"decrease":null;});
+    const refinedExtrema=criticalPoints.map(x=>{const width=Math.max(step,span*1e-5),left=valueAt(x-width),center=valueAt(x),right=valueAt(x+width);if(!Number.isFinite(left)||!Number.isFinite(center)||!Number.isFinite(right))return null;const type=center>=left&&center>=right?"Maximum":center<=left&&center<=right?"Minimum":null;return type?{x:cleanNumber(x),y:cleanNumber(center),type}:null;}).filter(Boolean);
+    return {segments,roots:refinedRoots,criticalPoints,signIntervals,motionIntervals,extrema:refinedExtrema};
+  }
 
   function resample() {
     samples = [];
     const count = Math.max(900, Math.floor(canvas.width * 1.7));
     for (let i = 0; i <= count; i++) { const x = view.xMin + i / count * (view.xMax - view.xMin), y = valueAt(x); samples.push({ x, y, valid: Number.isFinite(y) }); }
-    extrema = [];
-    for (let i = 2; i < samples.length - 2; i++) {
-      const a=samples[i-2], b=samples[i], c=samples[i+2];
-      if (!a.valid || !b.valid || !c.valid) continue;
-      const left=b.y-a.y, right=c.y-b.y;
-      if (left > 0 && right < 0 || left < 0 && right > 0) {
-        if (!extrema.length || Math.abs(b.x-extrema.at(-1).x) > (view.xMax-view.xMin)/100) extrema.push({ x:b.x, y:b.y, type:left>0?"Maximum":"Minimum" });
-      }
-    }
+    analysisData=computeAnalysis();extrema=analysisData.extrema;
   }
 
   function drawGrid() {
@@ -150,6 +179,7 @@
   }
   function featureBands() {
     if (currentMode !== "motion" && currentMode !== "sign") return [];
+    if(analysisData){const source=currentMode==="motion"?analysisData.motionIntervals:analysisData.signIntervals;return source.map(band=>({...band}));}
     const bands=[]; let active=null;
     for(let i=1;i<samples.length;i++){
       const a=samples[i-1],b=samples[i];
@@ -199,24 +229,26 @@
     if(start!==null)groups.push([start,last]); return groups.filter(g=>g[1]-g[0]>(view.xMax-view.xMin)/400);
   }
   function intervalList(groups) { return groups.length ? groups.map(g=>interval(g[0],g[1])).join(" ∪ ") : "None on the visible window"; }
+  function classifiedIntervalList(items,kind){const matches=items.filter(item=>item.kind===kind);return matches.length?matches.map(item=>interval(item.start,item.end)).join(" ∪ "):"None on the visible window";}
+  function rootLabel(x){const cleaned=cleanNumber(x),exact=Number.isInteger(cleaned);return `x ${exact?"=":"≈"} ${format(cleaned)}`;}
+  function coordinateLabel(x,y){const cleanX=cleanNumber(x),cleanY=cleanNumber(y),exact=Number.isInteger(cleanX)&&Number.isInteger(cleanY);return `${exact?"=":"≈"} (${format(cleanX)}, ${format(cleanY)})`;}
   function resultGroup(label,value,color){return `<div class="result-group"><h3>${color?`<span class="result-dot" style="background:${color}"></span>`:""}${label}</h3><p>${value}</p></div>`;}
   function analyze() {
-    const valid=samples.filter(p=>p.valid), visible=valid.length?groupsBy(()=>true):[], ys=valid.map(p=>p.y).filter(y=>y>=view.yMin&&y<=view.yMax);
+    const valid=samples.filter(p=>p.valid), visible=analysisData?.segments||[], featureYs=analysisData?[...analysisData.roots,...analysisData.criticalPoints].map(valueAt).filter(Number.isFinite):[], ys=[...valid.map(p=>p.y),...featureYs].filter(y=>y>=view.yMin&&y<=view.yMax);
     let html="";
     if(currentMode==="domain"){
       let domain=intervalList(visible); if(Number.isFinite(restriction.min)||Number.isFinite(restriction.max)) domain=interval(restriction.min,restriction.max,restriction.minClosed,restriction.maxClosed);
       html+=resultGroup("Domain",domain,colors.valid);
       html+=resultGroup("Visible range",ys.length?`≈ ${interval(Math.min(...ys),Math.max(...ys),true,true)}`:"No visible values");
     } else if(currentMode==="sign"){
-      html+=resultGroup("Positive: f(x) > 0",intervalList(groupsBy(p=>p.y>0)),colors.positive);
-      html+=resultGroup("Negative: f(x) < 0",intervalList(groupsBy(p=>p.y<0)),colors.negative);
-      const roots=[];for(let i=1;i<samples.length;i++){const a=samples[i-1],b=samples[i];if(a.valid&&b.valid&&a.y*b.y<=0){const x=a.x+(b.x-a.x)*(-a.y)/(b.y-a.y);if(!roots.length||Math.abs(x-roots.at(-1))>.01)roots.push(x);}}
-      html+=resultGroup("Visible zeros",roots.length?roots.map(x=>`x ≈ ${format(x)}`).join(", "):"None");
+      html+=resultGroup("Positive: f(x) > 0",classifiedIntervalList(analysisData.signIntervals,"positive"),colors.positive);
+      html+=resultGroup("Negative: f(x) < 0",classifiedIntervalList(analysisData.signIntervals,"negative"),colors.negative);
+      html+=resultGroup("Visible zeros",analysisData.roots.length?analysisData.roots.map(rootLabel).join(", "):"None");
     } else if(currentMode==="motion"){
-      html+=resultGroup("Increasing",intervalList(groupsBy((p,i)=>i>0&&samples[i-1].valid&&p.y>samples[i-1].y)),colors.increase);
-      html+=resultGroup("Decreasing",intervalList(groupsBy((p,i)=>i>0&&samples[i-1].valid&&p.y<samples[i-1].y)),colors.decrease);
+      html+=resultGroup("Increasing",classifiedIntervalList(analysisData.motionIntervals,"increase"),colors.increase);
+      html+=resultGroup("Decreasing",classifiedIntervalList(analysisData.motionIntervals,"decrease"),colors.decrease);
     } else {
-      html+=extrema.length?extrema.map(p=>resultGroup(`Local ${p.type.toLowerCase()}`,`≈ (${format(p.x)}, ${format(p.y)})`,colors.extreme)).join(""):resultGroup("Local extrema","None detected on the visible window");
+      html+=extrema.length?extrema.map(p=>resultGroup(`Local ${p.type.toLowerCase()}`,coordinateLabel(p.x,p.y),colors.extreme)).join(""):resultGroup("Local extrema","None detected on the visible window");
     }
     results.innerHTML=html; title.textContent=modeNames[currentMode];
     const keys=currentMode==="motion"?[["Increasing",colors.increase],["Decreasing",colors.decrease]]:currentMode==="sign"?[["Positive",colors.positive],["Negative",colors.negative]]:currentMode==="extrema"?[["Function",colors.base],["Local extrema",colors.extreme]]:[["Function in its domain",colors.valid]];
